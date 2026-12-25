@@ -48,7 +48,7 @@ With only minutes of history, the 30d budget figure reflects just that period.
 Test the recording rules:
 
 ```bash
-docker run --rm -v "$PWD/monitoring:/m" -w /m/slo --entrypoint promtool prom/prometheus:v2.54.1 test rules slo-rules.test.yml
+docker run --rm -v "$PWD/monitoring:/m" -w /m/slo --entrypoint promtool prom/prometheus:v3.17.0 test rules slo-rules.test.yml
 ```
 
 ## When the error budget is exhausted

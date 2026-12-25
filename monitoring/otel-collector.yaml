@@ -10,11 +10,11 @@ processors:
   batch: {}
 
 exporters:
-  otlp/tempo:
+  otlp_grpc/tempo:
     endpoint: tempo:4317
     tls:
       insecure: true
-  logging:
+  debug:
     verbosity: basic
   prometheus:
     endpoint: "0.0.0.0:9464"
@@ -22,12 +22,17 @@ exporters:
 service:
   telemetry:
     metrics:
-      address: 0.0.0.0:8888
+      readers:
+        - pull:
+            exporter:
+              prometheus:
+                host: 0.0.0.0
+                port: 8888
   pipelines:
     traces:
       receivers: [otlp]
       processors: [batch]
-      exporters: [otlp/tempo, logging]
+      exporters: [otlp_grpc/tempo, debug]
     metrics:
       receivers: [otlp]
       processors: [batch]
