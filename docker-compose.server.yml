@@ -1,0 +1,47 @@
+# Server override: HTTPS is handled by Caddy in invoice-frontend, so ports are
+# published on localhost only (reach them through an SSH tunnel). Compose >= 2.24.
+#
+# docker compose -f docker-compose.yml -f docker-compose.monitoring.yml \
+#   -f docker-compose.server.yml --profile langfuse up -d --build
+services:
+  backend:
+    ports: !override ["127.0.0.1:8000:8000"]
+
+  mongodb:
+    ports: !override ["127.0.0.1:27017:27017"]
+
+  otel-collector:
+    ports: !reset []
+
+  tempo:
+    ports: !reset []
+
+  loki:
+    ports: !reset []
+
+  prometheus:
+    ports: !override ["127.0.0.1:9090:9090"]
+
+  grafana:
+    ports: !override ["127.0.0.1:3002:3000"]
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?set in .env}
+      GF_SERVER_ROOT_URL: https://${GRAFANA_DOMAIN:?set in .env}
+
+  mlflow:
+    ports: !override ["127.0.0.1:5001:5001"]
+
+  langfuse:
+    ports: !override ["127.0.0.1:3003:3000"]
+    environment:
+      NEXTAUTH_URL: https://${LANGFUSE_DOMAIN:?set in .env}
+      NEXTAUTH_SECRET: ${LANGFUSE_NEXTAUTH_SECRET:?set in .env}
+      SALT: ${LANGFUSE_SALT:?set in .env}
+      AUTH_DISABLE_SIGNUP: ${LANGFUSE_DISABLE_SIGNUP:-true}
+
+  langfuse-postgres:
+    environment:
+      POSTGRES_PASSWORD: ${LANGFUSE_POSTGRES_PASSWORD:?set in .env}
+
+  langfuse-minio:
+    ports: !reset []
