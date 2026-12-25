@@ -122,8 +122,8 @@ The extracted data follows this structure:
 [LiteLLM](https://github.com/BerriAI/litellm) sits between the backend and the model provider:
 
 ```
-backend -> alias "invoice-model" -> Gemini 3.8 Flash
-                                    (on repeated failure) -> Gemini 3.5 Flash-Lite
+backend -> alias "invoice-model" -> OpenAI gpt-4o-mini
+                                    (on repeated failure) -> OpenAI gpt-4o
 ```
 
 1. Copy the LiteLLM variables from `.env.example` into `.env`. Generate secrets with `openssl rand -hex 24` and prefix the master key with `sk-`.

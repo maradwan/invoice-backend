@@ -19,8 +19,8 @@ services:
       UI_USERNAME: ${LITELLM_UI_USERNAME:-admin}
       UI_PASSWORD: ${LITELLM_UI_PASSWORD:?set in .env}
       DATABASE_URL: postgresql://litellm:${LITELLM_POSTGRES_PASSWORD:?set in .env}@litellm-postgres:5432/litellm
-      GEMINI_API_KEY: ${GEMINI_API_KEY:?set in .env}
-      # OPENAI_API_KEY: ${LITELLM_OPENAI_API_KEY}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:?set in .env}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       NO_DOCS: "True"
     volumes:
       - ./litellm/config.yaml:/app/config.yaml:ro

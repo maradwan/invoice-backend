@@ -3,19 +3,19 @@
 model_list:
   - model_name: invoice-model
     litellm_params:
-      model: gemini/gemini-3.8-flash
-      api_key: os.environ/GEMINI_API_KEY
+      model: openai/gpt-4o-mini
+      api_key: os.environ/OPENAI_API_KEY
 
   - model_name: invoice-model-fallback
     litellm_params:
-      model: gemini/gemini-3.5-flash-lite
-      api_key: os.environ/GEMINI_API_KEY
+      model: openai/gpt-4o
+      api_key: os.environ/OPENAI_API_KEY
 
-  # OpenAI example (also uncomment OPENAI_API_KEY in docker-compose.litellm.yml):
-  # - model_name: invoice-model-openai
+  # Gemini example (needs GEMINI_API_KEY in .env):
+  # - model_name: invoice-model-gemini
   #   litellm_params:
-  #     model: openai/gpt-4o-mini
-  #     api_key: os.environ/OPENAI_API_KEY
+  #     model: gemini/gemini-3.8-flash
+  #     api_key: os.environ/GEMINI_API_KEY
 
 router_settings:
   # Used when the main alias keeps failing, for example with 503
