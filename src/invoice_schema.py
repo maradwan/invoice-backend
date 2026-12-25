@@ -67,7 +67,7 @@ INVOICE_SCHEMA = {
                 "payment_terms": {"type": "string", "description": "Payment terms and conditions"},
                 "notes": {"type": "string", "description": "Additional notes or comments"}
             },
-            "required": ["invoice_number", "date", "vendor", "items", "total"]
+            "required": ["total"]
         },
     }
 }
