@@ -1,0 +1,86 @@
+{
+  "uid": "invoice-slo",
+  "title": "SLO and Error Budget",
+  "schemaVersion": 39,
+  "refresh": "30s",
+  "time": {"from": "now-1h", "to": "now"},
+  "panels": [
+    {
+      "id": 1,
+      "type": "stat",
+      "title": "Error budget remaining (30d)",
+      "gridPos": {"x": 0, "y": 0, "w": 12, "h": 6},
+      "datasource": {"type": "prometheus", "uid": "PBFA97CFB590B2093"},
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "decimals": 1,
+          "thresholds": {"mode": "absolute", "steps": [{"color": "red", "value": null}, {"color": "orange", "value": 0.1}, {"color": "green", "value": 0.5}]}
+        },
+        "overrides": []
+      },
+      "targets": [{"refId": "A", "expr": "1 - slo:sli_error:ratio_rate30d / on(sli) slo:error_budget:ratio", "legendFormat": "{{sli}}"}]
+    },
+    {
+      "id": 2,
+      "type": "stat",
+      "title": "Good requests (last 1h) - targets: availability 99.5%, latency 95%",
+      "gridPos": {"x": 12, "y": 0, "w": 12, "h": 6},
+      "datasource": {"type": "prometheus", "uid": "PBFA97CFB590B2093"},
+      "fieldConfig": {"defaults": {"unit": "percentunit", "decimals": 2, "color": {"mode": "fixed", "fixedColor": "blue"}}, "overrides": []},
+      "targets": [{"refId": "A", "expr": "1 - slo:sli_error:ratio_rate1h", "legendFormat": "{{sli}}"}]
+    },
+    {
+      "id": 3,
+      "type": "timeseries",
+      "title": "Burn rate - fast (page above 14.4x)",
+      "gridPos": {"x": 0, "y": 6, "w": 12, "h": 8},
+      "datasource": {"type": "prometheus", "uid": "PBFA97CFB590B2093"},
+      "fieldConfig": {
+        "defaults": {
+          "custom": {"thresholdsStyle": {"mode": "line"}},
+          "thresholds": {"mode": "absolute", "steps": [{"color": "green", "value": null}, {"color": "red", "value": 14.4}]}
+        },
+        "overrides": []
+      },
+      "targets": [
+        {"refId": "A", "expr": "slo:sli_error:ratio_rate5m / on(sli) slo:error_budget:ratio", "legendFormat": "{{sli}} 5m"},
+        {"refId": "B", "expr": "slo:sli_error:ratio_rate1h / on(sli) slo:error_budget:ratio", "legendFormat": "{{sli}} 1h"}
+      ]
+    },
+    {
+      "id": 4,
+      "type": "timeseries",
+      "title": "Burn rate - slow (ticket above 6x)",
+      "gridPos": {"x": 12, "y": 6, "w": 12, "h": 8},
+      "datasource": {"type": "prometheus", "uid": "PBFA97CFB590B2093"},
+      "fieldConfig": {
+        "defaults": {
+          "custom": {"thresholdsStyle": {"mode": "line"}},
+          "thresholds": {"mode": "absolute", "steps": [{"color": "green", "value": null}, {"color": "orange", "value": 6}]}
+        },
+        "overrides": []
+      },
+      "targets": [
+        {"refId": "A", "expr": "slo:sli_error:ratio_rate30m / on(sli) slo:error_budget:ratio", "legendFormat": "{{sli}} 30m"},
+        {"refId": "B", "expr": "slo:sli_error:ratio_rate6h / on(sli) slo:error_budget:ratio", "legendFormat": "{{sli}} 6h"}
+      ]
+    },
+    {
+      "id": 5,
+      "type": "timeseries",
+      "title": "p95 latency (SLO: under 3s)",
+      "gridPos": {"x": 0, "y": 14, "w": 24, "h": 8},
+      "datasource": {"type": "prometheus", "uid": "PBFA97CFB590B2093"},
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "custom": {"thresholdsStyle": {"mode": "line"}},
+          "thresholds": {"mode": "absolute", "steps": [{"color": "green", "value": null}, {"color": "red", "value": 3}]}
+        },
+        "overrides": []
+      },
+      "targets": [{"refId": "A", "expr": "histogram_quantile(0.95, sum(rate(app_route_request_duration_seconds_bucket{route!~\"/|/metrics|/health|/api/health\"}[5m])) by (le))", "legendFormat": "p95"}]
+    }
+  ]
+}

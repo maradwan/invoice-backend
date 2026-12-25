@@ -1,0 +1,125 @@
+{
+  "uid": "llm-cost-latency",
+  "title": "LLM cost, latency and errors (Langfuse)",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "1m",
+  "time": { "from": "now-7d", "to": "now" },
+  "timezone": "utc",
+  "tags": ["llm"],
+  "panels": [
+    {
+      "id": 1,
+      "title": "Cost per day by model",
+      "type": "timeseries",
+      "datasource": { "type": "postgres", "uid": "langfuse-db" },
+      "gridPos": { "x": 0, "y": 0, "w": 12, "h": 8 },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "currencyUSD",
+          "decimals": 4,
+          "custom": { "drawStyle": "bars", "fillOpacity": 80, "stacking": { "mode": "normal" } }
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": { "type": "postgres", "uid": "langfuse-db" },
+          "format": "time_series",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT date_trunc('day', start_time) AS time, model AS metric, sum(calculated_total_cost)::float AS value FROM observations WHERE type = 'GENERATION' AND level <> 'ERROR' AND $__timeFilter(start_time) GROUP BY 1, 2 ORDER BY 1, 2"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "title": "Latency and tokens by model (successful calls)",
+      "type": "table",
+      "datasource": { "type": "postgres", "uid": "langfuse-db" },
+      "gridPos": { "x": 12, "y": 0, "w": 12, "h": 8 },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": { "type": "postgres", "uid": "langfuse-db" },
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT model, count(*) AS calls, round(percentile_cont(0.5) WITHIN GROUP (ORDER BY extract(epoch FROM end_time - start_time))::numeric, 2) AS p50_s, round(percentile_cont(0.95) WITHIN GROUP (ORDER BY extract(epoch FROM end_time - start_time))::numeric, 2) AS p95_s, round(avg(prompt_tokens)) AS avg_input_tokens, round(avg(completion_tokens)) AS avg_output_tokens, round(avg(calculated_total_cost), 6)::float AS avg_cost_usd FROM observations WHERE type = 'GENERATION' AND level <> 'ERROR' AND $__timeFilter(start_time) GROUP BY model ORDER BY model"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "title": "Error rate by model",
+      "type": "table",
+      "datasource": { "type": "postgres", "uid": "langfuse-db" },
+      "gridPos": { "x": 0, "y": 8, "w": 12, "h": 7 },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": { "type": "postgres", "uid": "langfuse-db" },
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT model, count(*) AS calls, count(*) FILTER (WHERE level = 'ERROR') AS errors, round(100.0 * count(*) FILTER (WHERE level = 'ERROR') / count(*), 1) AS error_pct, mode() WITHIN GROUP (ORDER BY status_message) FILTER (WHERE level = 'ERROR') AS top_error FROM observations WHERE type = 'GENERATION' AND $__timeFilter(start_time) GROUP BY model ORDER BY model"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "title": "Quality checks (average score, 1 = pass)",
+      "type": "table",
+      "datasource": { "type": "postgres", "uid": "langfuse-db" },
+      "gridPos": { "x": 12, "y": 8, "w": 12, "h": 7 },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": { "type": "postgres", "uid": "langfuse-db" },
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT name, count(*) AS samples, round(avg(value)::numeric, 3) AS average FROM scores WHERE $__timeFilter(timestamp) GROUP BY name ORDER BY name"
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "title": "10 slowest traces (click the id to open it in Langfuse)",
+      "type": "table",
+      "datasource": { "type": "postgres", "uid": "langfuse-db" },
+      "gridPos": { "x": 0, "y": 15, "w": 24, "h": 10 },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": [
+          {
+            "matcher": { "id": "byName", "options": "trace_id" },
+            "properties": [
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "Open in Langfuse",
+                    "url": "http://localhost:3003/project/${__data.fields.project_id}/traces/${__value.raw}",
+                    "targetBlank": true
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": { "type": "postgres", "uid": "langfuse-db" },
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT trace_id, project_id, start_time, model, level, round(extract(epoch FROM end_time - start_time)::numeric, 2) AS seconds, prompt_tokens, completion_tokens, calculated_total_cost::float AS cost_usd FROM observations WHERE type = 'GENERATION' AND end_time IS NOT NULL AND $__timeFilter(start_time) ORDER BY end_time - start_time DESC LIMIT 10"
+        }
+      ]
+    }
+  ]
+}

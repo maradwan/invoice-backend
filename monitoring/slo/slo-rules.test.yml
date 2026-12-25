@@ -1,0 +1,37 @@
+rule_files:
+  - ../slo-rules.yml
+
+evaluation_interval: 1m
+
+tests:
+  # 10% of requests fail and 20% take longer than 3s.
+  - interval: 1m
+    input_series:
+      - series: 'app_route_requests_total{route="/upload", status_class="2xx"}'
+        values: "0+90x10"
+      - series: 'app_route_requests_total{route="/upload", status_class="5xx"}'
+        values: "0+10x10"
+      - series: 'app_route_requests_total{route="/metrics", status_class="2xx"}'
+        values: "0+1000x10"
+      - series: 'app_route_request_duration_seconds_bucket{route="/upload", le="3.0"}'
+        values: "0+80x10"
+      - series: 'app_route_request_duration_seconds_count{route="/upload"}'
+        values: "0+100x10"
+    promql_expr_test:
+      - expr: round(slo:sli_error:ratio_rate5m, 0.001)
+        eval_time: 10m
+        exp_samples:
+          - labels: '{sli="availability"}'
+            value: 0.1
+          - labels: '{sli="latency"}'
+            value: 0.2
+
+  # No traffic must produce no series, so the alerts stay quiet.
+  - interval: 1m
+    input_series:
+      - series: 'app_route_requests_total{route="/upload", status_class="2xx"}'
+        values: "5x10"
+    promql_expr_test:
+      - expr: slo:sli_error:ratio_rate5m
+        eval_time: 10m
+        exp_samples: []

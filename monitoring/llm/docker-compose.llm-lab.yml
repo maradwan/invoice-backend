@@ -1,0 +1,46 @@
+services:
+  langfuse:
+    # Langfuse v2 only needs Postgres; skip the other services of the profile.
+    depends_on: !override
+      langfuse-postgres:
+        condition: service_healthy
+    restart: on-failure
+    environment:
+      # Blank these, or v2 tries ClickHouse migrations and crashes.
+      CLICKHOUSE_URL: ""
+      CLICKHOUSE_MIGRATION_URL: ""
+      # Throwaway lab account and project, created on first start.
+      LANGFUSE_INIT_ORG_ID: lab
+      LANGFUSE_INIT_PROJECT_ID: invoice-lab
+      LANGFUSE_INIT_PROJECT_NAME: invoice-lab
+      LANGFUSE_INIT_PROJECT_PUBLIC_KEY: pk-lf-lab
+      LANGFUSE_INIT_PROJECT_SECRET_KEY: sk-lf-lab
+      LANGFUSE_INIT_USER_EMAIL: lab@example.com
+      LANGFUSE_INIT_USER_NAME: lab
+      LANGFUSE_INIT_USER_PASSWORD: llm-lab-password
+
+  langfuse-postgres:
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "langfuse"]
+      interval: 2s
+      retries: 30
+
+  llm-demo:
+    build: .
+    profiles: ["llm-demo"]
+    command: ["python", "/app/monitoring/llm/demo.py"]
+    depends_on:
+      - langfuse
+    # Mount only what is needed, so your .env never enters this container.
+    volumes:
+      - ./src:/app/src:ro
+      - ./monitoring:/app/monitoring:ro
+      - ./tests:/app/tests:ro
+    environment:
+      PYTHONPATH: /app/src
+      OPENAI_API_KEY: fake-key
+      LANGFUSE_HOST: http://langfuse:3000
+      LANGFUSE_PUBLIC_KEY: pk-lf-lab
+      LANGFUSE_SECRET_KEY: sk-lf-lab
+    networks:
+      - invoice-network

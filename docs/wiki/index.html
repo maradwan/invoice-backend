@@ -1,0 +1,497 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Invoice Backend Learning Wiki</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+<nav>
+  <h1>Learning Wiki</h1>
+  <a href="#start">1. Start here</a>
+  <a href="#concepts">2. Key concepts</a>
+  <a href="#app">3. The application</a>
+  <a href="#observability">4. Observability basics</a>
+  <a href="#slo">5. Lab 1: SLOs</a>
+  <a href="#slo-graphs">6. SLO graphs</a>
+  <a href="#alerts">7. Alerts</a>
+  <a href="#llm">8. Lab 2: LLM tracing</a>
+  <a href="#llm-graphs">9. LLM graphs</a>
+  <a href="#dashboards">10. Other dashboards</a>
+  <a href="#ai-ops">11. AI operations</a>
+  <a href="#roadmap">12. Labs 3 to 9</a>
+  <a href="#quiz">13. Test yourself</a>
+</nav>
+<main>
+
+<section id="start">
+  <h2>Start here</h2>
+  <p>This wiki explains what is in the project, why it is there, and how to read the graphs.
+     Work through it in order. For each lab: <b>read, run, break, explain out loud</b>.</p>
+  <div data-flow="Read the concept|Run the lab|Break it on purpose|Read the graphs|Explain it in your words"></div>
+  <h3>Before you begin</h3>
+  <ul>
+    <li>Docker (Rancher Desktop or Docker Desktop) with a few GB of free disk.</li>
+    <li>Run every command from the repository root.</li>
+    <li>All logins here are throwaway lab accounts.</li>
+  </ul>
+  <div class="note warn">Numbers in the screenshots come from <b>invented demo traffic</b> (a stand-in backend and a fake
+    OpenAI endpoint). They show how the tools work. Do not quote them as real results.</div>
+  <h3>Words you will meet</h3>
+  <table>
+    <tr><th>Word</th><th>Plain meaning</th></tr>
+    <tr><td>Metric</td><td>A number sampled over time, for example requests per second.</td></tr>
+    <tr><td>Log</td><td>A line of text describing one event.</td></tr>
+    <tr><td>Trace</td><td>The story of one request, with timing for each step (spans).</td></tr>
+    <tr><td>Counter</td><td>A metric that only goes up. You look at its <code>rate()</code>.</td></tr>
+    <tr><td>Histogram</td><td>Counts of observations per size bucket. Used to estimate percentiles.</td></tr>
+    <tr><td>p95 latency</td><td>95% of requests were faster than this.</td></tr>
+    <tr><td>SLI</td><td>The thing you measure: "share of requests that did not fail".</td></tr>
+    <tr><td>SLO</td><td>The target for it: "99.5% over 30 days".</td></tr>
+    <tr><td>Error budget</td><td>How much failure the target allows: 100% - SLO.</td></tr>
+    <tr><td>Token</td><td>The unit an LLM reads and writes, and the unit you pay for.</td></tr>
+  </table>
+</section>
+
+<section id="concepts">
+  <h2>Key concepts</h2>
+  <h3>What this app does</h3>
+  <p>It is the backend of an <b>invoice processing service</b>. You can view, correct, revert, delete and export
+     the results to CSV, and manage suppliers and their products by VAT number.</p>
+  <div data-flow="Upload an invoice|GPT-4o reads it|Structured JSON|Stored in MongoDB|Review and export"></div>
+
+  <h3>SLI, SLO, SLA</h3>
+  <table>
+    <tr><th>Term</th><th>Meaning</th><th>Simple question</th><th>Example</th></tr>
+    <tr><td><b>SLI</b> (indicator)</td><td>What you measure</td><td>How are we doing?</td><td>99.7% of requests succeeded</td></tr>
+    <tr><td><b>SLO</b> (objective)</td><td>Your internal target</td><td>How good must we be?</td><td>99.5% succeed over 30 days</td></tr>
+    <tr><td><b>SLA</b> (agreement)</td><td>A contract with the customer, with penalties</td><td>What if we fail?</td><td>Below 99% in a month, the customer gets money back</td></tr>
+  </table>
+  <ul>
+    <li>Keep the SLO <b>stricter</b> than the SLA, so you are warned before you break the contract.</li>
+    <li><b>Error budget</b> = 100% - SLO. At 99.5% you may fail 0.5% of requests, or be fully down about 3h 36m in 30 days.</li>
+    <li><b>Burn rate</b> = how fast you use the budget. At 1x it lasts 30 days; at 14.4x about 2 days, so someone is paged.</li>
+    <li>This project has two SLOs (99.5% availability, 95% of requests within 3s) and no SLA.</li>
+  </ul>
+
+  <h3>LLM words</h3>
+  <table>
+    <tr><th>Word</th><th>Plain meaning</th></tr>
+    <tr><td>LLM</td><td>A model that reads and writes text. GPT-4o also reads images.</td></tr>
+    <tr><td>Token</td><td>A small piece of text. You pay per token, in and out.</td></tr>
+    <tr><td>Prompt</td><td>The instructions you give the model.</td></tr>
+    <tr><td>LangChain</td><td>A Python library that connects your code to LLMs. Here it sends the invoice and makes the answer
+        follow a fixed JSON shape (<code>with_structured_output</code> in <code>src/invoice_processor.py</code>).</td></tr>
+    <tr><td>Langfuse</td><td>Records each model call: time, tokens, cost and errors.</td></tr>
+    <tr><td>Hallucination</td><td>The model returns something that looks right but is made up.</td></tr>
+  </table>
+
+  <h3>RAG (Retrieval-Augmented Generation)</h3>
+  <p>Search your own documents first, then give the relevant parts to the model with the question.
+     It is like an open-book exam.</p>
+  <p><b>Prepare</b> (done in advance):</p>
+  <div data-flow="Documents|Chunks|Embeddings|Vector database"></div>
+  <p><b>Answer</b> (at question time):</p>
+  <div data-flow="Question|Find similar chunks|Give them to the LLM|Answer"></div>
+  <table>
+    <tr><th>Word</th><th>Plain meaning</th></tr>
+    <tr><td>Chunk</td><td>A small piece of a document.</td></tr>
+    <tr><td>Embedding</td><td>A list of numbers for the meaning of a text. Similar texts get similar numbers.</td></tr>
+    <tr><td>Vector database</td><td>Stores embeddings and finds the closest ones (pgvector, Qdrant, Chroma).</td></tr>
+  </table>
+  <div class="note"><b>This app does not use RAG yet.</b> It gives the invoice straight to the model. RAG is lab 5.</div>
+
+  <h3>What to learn, in order</h3>
+  <ol>
+    <li>SLI, SLO, SLA and error budget (<a href="#slo">lab 1</a>)</li>
+    <li>Metrics, logs and traces (<a href="#observability">observability basics</a>)</li>
+    <li>Watching an LLM app: latency, cost, errors and <b>correctness</b> (<a href="#llm">lab 2</a>)</li>
+    <li>Prompt versioning and regression tests (lab 3)</li>
+    <li>Incidents and blameless postmortems (lab 4)</li>
+    <li>RAG and drift (labs 5 and 6)</li>
+  </ol>
+</section>
+
+<section id="app">
+  <h2>The application</h2>
+  <p>A FastAPI service: a user uploads an invoice (image or PDF), GPT-4o turns it into structured JSON,
+     the Saudi QR code is decoded, and the result is stored in MongoDB.</p>
+  <h3>What happens on <code>POST /upload</code></h3>
+  <div data-flow="1 Check login (JWT)|2 Check file type and duplicate|3 Save file|4 PDF to image|5 GPT-4o extraction|6 Decode QR|7 Thumbnail|8 Write to MongoDB"></div>
+  <table>
+    <tr><th>Step</th><th>Code</th><th>What can go wrong</th><th>What you would see</th></tr>
+    <tr><td>Login</td><td><code>src/auth.py</code></td><td>Bad or expired token</td><td>4xx. Does not spend error budget.</td></tr>
+    <tr><td>Checks</td><td><code>src/api/upload.py</code></td><td>Wrong type, duplicate name</td><td>400 or 409</td></tr>
+    <tr><td>PDF to image</td><td><code>src/pdf_converter.py</code></td><td>Broken PDF</td><td><code>invoice_processing_total{stage="pdf_convert",status="error"}</code></td></tr>
+    <tr><td>Extraction</td><td><code>src/invoice_processor.py</code></td><td>Timeout, rate limit, bad output</td><td>500, <code>ai_errors_total</code>, a red trace in Langfuse</td></tr>
+    <tr><td>QR decode</td><td><code>src/invoice_qr.py</code></td><td>No or unreadable QR</td><td><code>stage="qr_decode"</code></td></tr>
+    <tr><td>Database</td><td><code>src/core/config.py</code></td><td>MongoDB unreachable</td><td>500</td></tr>
+  </table>
+  <div class="note">Reading tip: if an upload fails at extraction, <code>upload.py</code> also counts a
+    <code>qr_decode</code> error although QR decoding never ran. Check how a metric is recorded before trusting it.</div>
+  <h3>Inside one extraction</h3>
+  <ol>
+    <li>The image is base64-encoded and sent with a system prompt and a JSON schema (<code>src/invoice_schema.py</code>).</li>
+    <li>LangChain <code>with_structured_output</code> asks the model for JSON matching the schema and parses it.</li>
+    <li>A callback reads token usage, and cost is estimated from a price table.</li>
+    <li>Metrics go to Prometheus, a span to OpenTelemetry, and a trace with scores to Langfuse.</li>
+    <li>PII (email, phone, VAT, IBAN...) is redacted from the output sent to Langfuse.</li>
+  </ol>
+</section>
+
+<section id="observability">
+  <h2>Observability basics</h2>
+  <p>Three signals answer three questions. LLM observability adds a fourth view.</p>
+  <table>
+    <tr><th>Signal</th><th>Question</th><th>Collected by</th><th>Viewed in</th></tr>
+    <tr><td>Metrics</td><td>Is something wrong? How bad?</td><td>Prometheus scrapes <code>/metrics</code> every 15s</td><td>Grafana</td></tr>
+    <tr><td>Traces</td><td>Where is the time spent?</td><td>OpenTelemetry Collector to Tempo</td><td>Grafana</td></tr>
+    <tr><td>Logs</td><td>What exactly happened?</td><td>Alloy to Loki</td><td>Grafana</td></tr>
+    <tr><td>LLM traces</td><td>What did the model do and what did it cost?</td><td>Langfuse SDK to Langfuse (Postgres)</td><td>Langfuse, Grafana</td></tr>
+  </table>
+  <h3>How data moves</h3>
+  <p>This is the full stack. The labs run only the parts they need.</p>
+  <div id="arch"></div>
+  <h3>Where to open things</h3>
+  <table>
+    <tr><th>Tool</th><th>Address</th><th>Lab login</th></tr>
+    <tr><td>Grafana</td><td><a href="http://localhost:3002" target="_blank">localhost:3002</a></td><td>admin / slo-lab</td></tr>
+    <tr><td>Prometheus</td><td><a href="http://localhost:9090" target="_blank">localhost:9090</a></td><td>none</td></tr>
+    <tr><td>Langfuse</td><td><a href="http://localhost:3003" target="_blank">localhost:3003</a></td><td>lab@example.com / llm-lab-password</td></tr>
+  </table>
+  <h3>Prometheus targets</h3>
+  <p>The first thing to check when a graph is empty: is Prometheus reaching the source? Open
+     <b>Status → Targets</b>. <code>UP</code> means scraped, <code>DOWN</code> means no data for that job.</p>
+  <figure><img src="img/prometheus-targets.png" alt="Prometheus targets page"><figcaption>Each block is a scrape job from <code>monitoring/prometheus.yml</code>.</figcaption></figure>
+</section>
+
+<section id="slo">
+  <h2>Lab 1: SLOs and error budgets</h2>
+  <p>"Is the service good enough?" needs a number agreed in advance. That is the SLO.</p>
+  <table>
+    <tr><th>SLI</th><th>Good request</th><th>SLO (30 days)</th><th>Budget</th></tr>
+    <tr><td>Availability</td><td>not a 5xx</td><td>99.5%</td><td>0.5%</td></tr>
+    <tr><td>Latency</td><td>answered within 3s</td><td>95%</td><td>5%</td></tr>
+  </table>
+  <h3>Error budget calculator</h3>
+  <div class="calc" id="budget-calc">
+    <label>SLO % <input type="number" name="slo" value="99.5" step="0.1" min="50" max="99.999"></label>
+    <label>Requests per day <input type="number" name="rpd" value="10000" step="1000" min="1"></label>
+    <output></output>
+  </div>
+  <h3>Burn rate: how fast you are spending</h3>
+  <p class="formula">burn rate = bad request ratio ÷ error budget</p>
+  <p>At 1x the budget lasts exactly 30 days. Move the slider and watch the line.</p>
+  <div class="calc" id="burn-calc">
+    <label>Error ratio % <input type="range" name="errors" min="0" max="20" step="0.1" value="7.3"></label>
+    <output></output>
+    <div class="chart"></div>
+  </div>
+  <h3>Why two windows per alert</h3>
+  <table>
+    <tr><th>Alert</th><th>Fires when</th><th>Budget gone</th><th>Action</th></tr>
+    <tr><td>Fast burn</td><td>over 14.4x in <b>both</b> 1h and 5m</td><td>2% in 1 hour</td><td>Page someone</td></tr>
+    <tr><td>Slow burn</td><td>over 6x in <b>both</b> 6h and 30m</td><td>5% in 6 hours</td><td>Open a ticket</td></tr>
+  </table>
+  <p>The long window proves the problem is big enough to matter. The short window proves it is
+     <b>still happening</b>, so the alert clears soon after you fix it.</p>
+  <h3>How the numbers are computed</h3>
+  <p>Recording rules in <code>monitoring/slo-rules.yml</code> precompute the bad ratio per window. Simplified:</p>
+<pre>sum(rate(app_route_requests_total{status_class="5xx", route!~"/|/metrics|/health|/api/health"}[5m]))
+/
+sum(rate(app_route_requests_total{route!~"/|/metrics|/health|/api/health"}[5m]))</pre>
+  <ul>
+    <li><code>rate(...[5m])</code>: requests per second over the last 5 minutes.</li>
+    <li><code>sum()</code>: add up all routes and methods.</li>
+    <li><code>route!~</code>: ignore health checks and scrapes, which are not user traffic.</li>
+    <li>Latency uses the histogram bucket <code>le="3.0"</code>: 1 - (fast requests / all requests).</li>
+  </ul>
+  <h3>Run it, step by step</h3>
+<pre>export GRAFANA_ADMIN_PASSWORD=slo-lab MONGO_INITDB_ROOT_USERNAME=lab MONGO_INITDB_ROOT_PASSWORD=slo-lab
+slo() {
+  docker compose --env-file /dev/null -p slo-lab -f docker-compose.yml \
+    -f docker-compose.monitoring.yml -f monitoring/slo/docker-compose.slo-demo.yml "$@"
+}
+docker network create invoice-shared-network   # once
+slo up -d --build backend prometheus grafana</pre>
+  <table>
+    <tr><th>Do this</th><th>Then look for</th></tr>
+    <tr><td><code>bash monitoring/slo/traffic.sh 0 0 300</code></td><td>Burn rate 0. This is your baseline.</td></tr>
+    <tr><td><code>bash monitoring/slo/traffic.sh 0.2 0 600</code></td><td>Availability burn climbs towards 40x. Fast burn goes Pending, then Firing.</td></tr>
+    <tr><td><code>bash monitoring/slo/traffic.sh 0 0.9 1200</code></td><td>p95 jumps to about 4s. Latency burn climbs towards 18x.</td></tr>
+    <tr><td>Stop the traffic and wait</td><td>Short windows fall first, then the alert resolves.</td></tr>
+  </table>
+  <p>The arguments of <code>traffic.sh</code> are the share of failing requests, the share of slow requests, and seconds.</p>
+  <h3>When the budget is used up</h3>
+  <p>Freeze feature releases for that service, ship only reliability and security fixes, write a postmortem for
+     the biggest incident, and tell stakeholders what is paused and when you will review it.</p>
+</section>
+
+<section id="slo-graphs">
+  <h2>SLO graphs, panel by panel</h2>
+  <p>Dashboard: <a href="http://localhost:3002/d/invoice-slo" target="_blank">SLO and Error Budget</a>. Read it top to bottom. Click a picture to enlarge it.</p>
+  <figure><img src="img/slo-dashboard.png" alt="SLO and error budget dashboard"><figcaption>Demo traffic with injected errors and slow responses. The big negative budget is normal here: the "30 days" hold only a few minutes of data, much of it deliberately failing. Flat lines at the start are the healthy baseline.</figcaption></figure>
+  <table>
+    <tr><th>Panel</th><th>Question it answers</th><th>How to read it</th><th>What to do</th></tr>
+    <tr><td>Error budget remaining (30d)</td><td>May we still take risks?</td><td>100% untouched, 0% used up, negative means SLO broken. With little history it reflects only that period.</td><td>Low: slow down releases.</td></tr>
+    <tr><td>Good requests (last 1h)</td><td>How are we doing right now?</td><td>Compare with 99.5% (availability) and 95% (latency).</td><td>Below target: look at the burn panels.</td></tr>
+    <tr><td>Burn rate, fast</td><td>Is it an emergency?</td><td>5m and 1h lines. Both above 14.4 means page. 5m moves first.</td><td>Check recent deploys and dependencies. Roll back first.</td></tr>
+    <tr><td>Burn rate, slow</td><td>Is there a quiet leak?</td><td>30m and 6h lines. Both above 6 means ticket.</td><td>Fix in working hours.</td></tr>
+    <tr><td>p95 latency</td><td>Are users waiting?</td><td>Keep under 3s. Estimated from buckets, so not exact.</td><td>Find the slow route or dependency.</td></tr>
+  </table>
+  <div class="note"><b>Practice:</b> point at the moment the failures started. Which line reacted first, and why?</div>
+</section>
+
+<section id="alerts">
+  <h2>Alerts</h2>
+  <p>A dashboard needs someone looking. An alert finds that someone. States: <b>Normal</b> →
+     <b>Pending</b> (condition true, waiting out the <code>for</code> time) → <b>Firing</b>.</p>
+  <figure><img src="img/alerts.png" alt="Grafana alert rule list"><figcaption>Grafana → Alerting → Alert rules during demo failures: 3 rules are Pending (not firing yet). The "recording" rules below precompute the SLO numbers. Open the Invoice Backend folder to see each rule.</figcaption></figure>
+  <table>
+    <tr><th>Alert</th><th>Condition</th><th>For</th><th>First thing to check</th></tr>
+    <tr><td>SLO Fast Burn</td><td>burn &gt; 14.4x (1h and 5m)</td><td>2m</td><td>Recent deploy, dependencies. Roll back.</td></tr>
+    <tr><td>SLO Slow Burn</td><td>burn &gt; 6x (6h and 30m)</td><td>15m</td><td>Open a ticket.</td></tr>
+    <tr><td>Backend Down</td><td>Prometheus cannot scrape the backend</td><td>2m</td><td>Container health, logs, network.</td></tr>
+    <tr><td>High 5xx Error Rate</td><td>&gt; 2%</td><td>5m</td><td>Backend logs, recent deploy.</td></tr>
+    <tr><td>AI Error Rate High</td><td>&gt; 5%</td><td>5m</td><td>OpenAI status, rate limits, quota.</td></tr>
+    <tr><td>AI p95 Latency High</td><td>&gt; 6s</td><td>10m</td><td>Provider latency, image size.</td></tr>
+    <tr><td>AI Parse Failure Rate High</td><td>&gt; 2%</td><td>10m</td><td>Prompt, schema or model change.</td></tr>
+    <tr><td>AI Estimated Hourly Cost High</td><td>&gt; $2 per hour</td><td>5m</td><td>Traffic spike, token growth, model choice.</td></tr>
+    <tr><td>Invoice Extraction Failure Rate High</td><td>&gt; 5%</td><td>10m</td><td>File quality, model availability.</td></tr>
+    <tr><td>MongoDB Exporter Down</td><td>exporter not scraped</td><td>3m</td><td>Exporter and MongoDB credentials.</td></tr>
+    <tr><td>MongoDB Connections High</td><td>&gt; 80% of capacity</td><td>10m</td><td>Client pool settings.</td></tr>
+  </table>
+  <div class="note">The fixed "5xx &gt; 2%" alert and the burn alerts overlap. In production you would page on the burn
+    alerts and drop or downgrade the fixed threshold to avoid alert fatigue.</div>
+</section>
+
+<section id="llm">
+  <h2>Lab 2: LLM tracing and cost monitoring</h2>
+  <p>An LLM call can be slow, expensive or wrong while the API still returns 200. You need to see each call.</p>
+  <h3>Langfuse building blocks</h3>
+  <div data-flow="Session (a user's uploads)|Trace (one extraction)|Generation (one model call)|Scores (quality checks)"></div>
+  <table>
+    <tr><th>Score</th><th>Meaning</th><th>Limit</th></tr>
+    <tr><td><code>invoice_extraction_success</code></td><td>1 if the call worked, 0 if it failed</td><td>Says nothing about content</td></tr>
+    <tr><td><code>invoice_parse_valid</code></td><td>Required sections exist and items is a list</td><td>Shape only</td></tr>
+    <tr><td><code>required_fields_completeness</code></td><td>Share of 8 key fields that are filled</td><td>Filled is not correct</td></tr>
+    <tr><td><code>totals_consistency</code></td><td>Items, subtotal, tax and total add up</td><td>Consistent wrong numbers pass</td></tr>
+    <tr><td><code>pii_redaction_applied</code></td><td>1 if something was redacted</td><td>Pattern based</td></tr>
+  </table>
+  <h3>What happens in one traced call</h3>
+  <div data-flow="Create trace (user, session, tags)|Start generation (model)|Call the model|Read token usage|Redact output|End generation (tokens, cost)|Send scores"></div>
+  <p>If the call fails, the generation is ended with level <code>ERROR</code> and the exception type only,
+     because error messages can contain invoice content. Tracing never fails the user's request.</p>
+  <h3>Cost formula</h3>
+  <p class="formula">cost = input tokens × input price ÷ 1,000,000 + output tokens × output price ÷ 1,000,000</p>
+  <div class="calc" id="cost-calc">
+    <label>Model <select name="model"><option value="5,15">gpt-4o (project default price)</option><option value="0.15,0.6">gpt-4o-mini</option></select></label>
+    <label>Input tokens <input type="number" name="input" value="1600" min="0"></label>
+    <label>Output tokens <input type="number" name="output" value="380" min="0"></label>
+    <label>Invoices per day <input type="number" name="daily" value="1000" min="0"></label>
+    <output></output>
+  </div>
+  <div class="note warn">These prices are the ones coded in <code>src/core/ai_observability.py</code>. Check the provider's current price list.</div>
+  <h3>Run it, step by step</h3>
+<pre>export GRAFANA_ADMIN_PASSWORD=slo-lab MONGO_INITDB_ROOT_USERNAME=lab MONGO_INITDB_ROOT_PASSWORD=slo-lab
+llm() {
+  docker compose --env-file /dev/null -p slo-lab -f docker-compose.yml \
+    -f docker-compose.monitoring.yml -f monitoring/llm/docker-compose.llm-lab.yml \
+    --profile langfuse --profile llm-demo "$@"
+}
+llm up -d langfuse grafana
+llm run --rm --build llm-demo      # sends 40 extractions</pre>
+  <ol>
+    <li>Open Langfuse → Tracing → Traces. You should see 40 new traces.</li>
+    <li>Open one trace. Find model, latency, tokens, cost and scores.</li>
+    <li>Find a failed one (a few fail at random). Find its error type.</li>
+    <li>Open the Grafana cost dashboard and find a slow trace there.</li>
+  </ol>
+  <h3>A real bug this lab found</h3>
+  <div data-flow="Symptom: every call shows 9 input tokens|Cause: usage sent in a shape the server ignores, then a second event without usage|Effect: tokens guessed from text, costs wrong|Fix: one end() call with the v2 usage field|Proof: unit test and database query"></div>
+  <p>Lesson: a dashboard that draws a line is not proof that the line is right. Compare at least one value with the source.</p>
+</section>
+
+<section id="llm-graphs">
+  <h2>LLM graphs, panel by panel</h2>
+  <p>Dashboard: <a href="http://localhost:3002/d/llm-cost-latency" target="_blank">LLM cost, latency and errors</a>. It runs SQL on the Langfuse database.</p>
+  <figure><img src="img/llm-dashboard.png" alt="LLM cost, latency and errors dashboard"><figcaption>Invented demo data. <b>Read the axes:</b> the cost chart does not start at $0, so small differences look big. Wide tables are cut off; scroll them in Grafana.</figcaption></figure>
+  <table>
+    <tr><th>Panel</th><th>How to read it</th><th>Worry when</th><th>Possible action</th></tr>
+    <tr><td>Cost per day by model</td><td>Stacked bars, total height is the day's spend.</td><td>Spend grows faster than invoice volume.</td><td>Smaller images, cheaper model, caching.</td></tr>
+    <tr><td>Latency and tokens by model</td><td>p50 is the typical call, p95 the slow tail.</td><td>p95 far above p50, or tokens creeping up.</td><td>Timeouts, smaller input, another model.</td></tr>
+    <tr><td>Error rate by model</td><td>Failed calls ÷ all calls, with the most common error.</td><td>Sudden jump for one model.</td><td>Retry policy, fallback model, provider status.</td></tr>
+    <tr><td>Quality checks</td><td>Average of each score, 1 is perfect.</td><td>Falls after a prompt or model change.</td><td>Roll back the prompt, check samples.</td></tr>
+    <tr><td>10 slowest traces</td><td>Your starting point for debugging. Click an id.</td><td>Same model or file type repeats.</td><td>Open the trace and compare.</td></tr>
+  </table>
+  <p>The idea behind the "p95 by model" SQL (useful for lab 8):</p>
+<pre>SELECT model,
+       percentile_cont(0.95) WITHIN GROUP (ORDER BY extract(epoch FROM end_time - start_time)) AS p95_s
+FROM observations
+WHERE type = 'GENERATION' AND level &lt;&gt; 'ERROR'
+GROUP BY model;</pre>
+  <h3>Langfuse: the trace list</h3>
+  <figure><img src="img/langfuse-traces.png" alt="Langfuse trace list"><figcaption>One row per extraction. Filter by user, session, tag or score.</figcaption></figure>
+  <h3>Langfuse: a successful trace</h3>
+  <figure><img src="img/langfuse-trace-ok.png" alt="Successful Langfuse trace"><figcaption>Look for latency, tokens, cost, metadata (prompt version) and scores. The trace-level Output is null: click the GENERATION on the right to see the model's output.</figcaption></figure>
+  <h3>Langfuse: a failed trace</h3>
+  <figure><img src="img/langfuse-trace-error.png" alt="Failed Langfuse trace"><figcaption>Level ERROR and success score 0 (click the generation for the exception type). The few tokens and tiny cost are Langfuse's own estimate, because a failed call reports no usage. Do not treat them as billed.</figcaption></figure>
+  <div class="note warn"><b>Traces show behavior, not correctness.</b> A fast, cheap, green trace can still hold the wrong total.
+    Measuring correctness needs labelled examples, which is lab 3.</div>
+</section>
+
+<section id="dashboards">
+  <h2>Other dashboards</h2>
+  <p>These came with the project. In the small lab setup only some have data, because the full application,
+     MongoDB and the log shipper are not all running. An empty panel means "no source", not "all is well".</p>
+  <h3>Prometheus Overview <span class="tag ok">has lab data</span></h3>
+  <figure><img src="img/prometheus-overview.png" alt="Prometheus overview dashboard"></figure>
+  <table>
+    <tr><th>Panel</th><th>Meaning</th></tr>
+    <tr><td>Backend Up</td><td>1 if Prometheus can scrape the app, 0 if not.</td></tr>
+    <tr><td>Request Rate</td><td>Traffic in requests per second.</td></tr>
+    <tr><td>5xx Error Rate (%)</td><td>Share of server errors.</td></tr>
+    <tr><td>p95 Latency</td><td>Slow tail. <b>Trap:</b> the default <code>http_request_duration_seconds</code> buckets stop at 1s, so this panel cannot show 4s requests. Compare it with the SLO dashboard.</td></tr>
+    <tr><td>Request Rate by Method / Status</td><td>What kind of traffic, and how it ended.</td></tr>
+    <tr><td>Process CPU / Memory</td><td>Saturation. Memory that only climbs suggests a leak.</td></tr>
+  </table>
+  <p>Together these cover the <b>four golden signals</b>: latency, traffic, errors, saturation.</p>
+  <h3>App Use Cases <span class="tag ok">partly has lab data</span></h3>
+  <figure><img src="img/app-usecases.png" alt="App use cases dashboard"></figure>
+  <table>
+    <tr><th>Panel</th><th>Meaning</th></tr>
+    <tr><td>HTTP Requests / 5xx Error Rate</td><td>Volume and failures in the chosen time range.</td></tr>
+    <tr><td>Invoice Extractions</td><td>Successful uploads: the business output.</td></tr>
+    <tr><td>p95 Upload+Extraction Latency</td><td>Time of the whole upload, not only the model call.</td></tr>
+    <tr><td>Requests by Route / Route p95</td><td>Which endpoint is busy or slow.</td></tr>
+    <tr><td>Extraction by File Type</td><td>PDF against image, success against error.</td></tr>
+    <tr><td>Supplier Match Item Outcomes</td><td>Invoice lines matched or not matched to supplier products.</td></tr>
+  </table>
+  <h3>AI Workload <span class="tag">needs real uploads</span></h3>
+  <table>
+    <tr><th>Panel</th><th>Meaning</th></tr>
+    <tr><td>Tokens Used, Token Usage by Type</td><td>Input, output and total tokens. Drives cost.</td></tr>
+    <tr><td>AI Requests, AI Requests by Status</td><td>Number of model calls, success against error.</td></tr>
+    <tr><td>AI Error Rate, AI Errors by Type</td><td>How often and why calls fail.</td></tr>
+    <tr><td>p95 AI Latency, Latency by Status</td><td>Model call time. Slow errors often mean timeouts.</td></tr>
+    <tr><td>Estimated AI Cost, Avg Tokens / Request</td><td>Spend and efficiency.</td></tr>
+    <tr><td>AI Parse Failures by Reason</td><td>Model answered but the JSON did not fit.</td></tr>
+    <tr><td>Pipeline Stage p95</td><td>Which upload step is slow.</td></tr>
+  </table>
+  <h3>Tempo Traces <span class="tag">needs OTEL_ENABLED=true</span></h3>
+  <table>
+    <tr><th>Panel</th><th>Meaning</th></tr>
+    <tr><td>Accepted / Exported / Failed Spans</td><td>Health of the tracing pipeline itself. Failed above 0 means traces are being lost.</td></tr>
+    <tr><td>Trace Pipeline Throughput</td><td>The same three over time. Accepted should match exported.</td></tr>
+    <tr><td>Backend HTTP Request Rate</td><td>Traffic that should be producing traces.</td></tr>
+  </table>
+  <h3>MongoDB Overview <span class="tag">needs MongoDB</span></h3>
+  <table>
+    <tr><th>Panel</th><th>Meaning</th></tr>
+    <tr><td>MongoDB Up</td><td>Is the database reachable.</td></tr>
+    <tr><td>Connections current / available / over time</td><td>Running out causes timeouts.</td></tr>
+    <tr><td>Resident Memory</td><td>RAM used by the database.</td></tr>
+    <tr><td>Opcounters</td><td>Reads and writes per second by type.</td></tr>
+    <tr><td>Network Traffic</td><td>Bytes in and out.</td></tr>
+    <tr><td>Assertions</td><td>Internal warnings and errors. A rise needs a look at the logs.</td></tr>
+    <tr><td>Collections, Documents, Data Size, Top 10</td><td>Growth, for capacity planning.</td></tr>
+  </table>
+  <h3>Loki Logs and AI Platform Logs <span class="tag">needs Alloy</span></h3>
+  <table>
+    <tr><th>Panel</th><th>Meaning</th></tr>
+    <tr><td>Log Volume</td><td>Lines per second per service. A sudden jump or silence is a clue.</td></tr>
+    <tr><td>Error Logs</td><td>Lines containing errors.</td></tr>
+    <tr><td>Backend / Monitoring / Langfuse / MLflow Logs</td><td>The raw lines, for the root cause.</td></tr>
+  </table>
+  <h3>How to debug with all of them</h3>
+  <div data-flow="Alert fires|Metrics: how bad, since when|Traces: which step|Logs: exact error|Fix, then write it down"></div>
+</section>
+
+<section id="ai-ops">
+  <h2>AI operations</h2>
+  <p>Running AI features reliably: normal operations work, plus the problems a model adds. A model can be
+     slow, expensive or wrong while the service still looks healthy.</p>
+  <div data-flow="Build (prompt, chain)|Test (evaluation set)|Deploy (container or serverless)|Observe (traces, cost, quality)|Improve"></div>
+  <table>
+    <tr><th>Topic</th><th>In this project</th></tr>
+    <tr><td>LLM observability</td><td>Yes (lab 2)</td></tr>
+    <tr><td>LangChain application</td><td>Yes</td></tr>
+    <tr><td>Container-based</td><td>Yes (Docker, Compose)</td></tr>
+    <tr><td>Agentic workflows</td><td>No</td></tr>
+    <tr><td>Serverless</td><td>No</td></tr>
+  </table>
+
+  <h3>LLM observability</h3>
+  <p>For every model call, record the latency, tokens, cost, errors, model, prompt version and a quality score.
+     Traces show <b>what happened</b>, not whether the answer is <b>correct</b>. For that you need an
+     evaluation set with known answers. See <a href="#llm">lab 2</a>.</p>
+
+  <h3>LangChain-based applications</h3>
+  <p>LangChain gives one interface to models, prompts, tools and output formats. This app makes one structured call:</p>
+  <div data-flow="Messages (prompt + image)|ChatOpenAI|with_structured_output|JSON"></div>
+  <p>What to watch: library upgrades changing behaviour, the model not following the schema, timeouts and retries.</p>
+
+  <h3>Agentic AI workflows</h3>
+  <p>In a fixed workflow <b>your code</b> decides the steps. In an agent <b>the model</b> decides which tool to use
+     next, and repeats until it is done.</p>
+  <div data-flow="Goal|Model picks a tool|Tool runs|Model reads the result|Repeat or finish"></div>
+  <p>Invented example: "Check this invoice" → look up the supplier by VAT → compare prices → ask a human if they differ.</p>
+  <table>
+    <tr><th>Risk</th><th>Protection</th></tr>
+    <tr><td>Endless loop, rising cost</td><td>Limit the steps, tokens and time</td></tr>
+    <tr><td>Wrong or dangerous action</td><td>Give only the tools needed; human approval for changes</td></tr>
+    <tr><td>Instructions hidden in a document (prompt injection)</td><td>Treat documents as data; check tool inputs</td></tr>
+    <tr><td>Hard to debug</td><td>Trace every step and tool call</td></tr>
+  </table>
+  <p>LangGraph is a common library for this. Use an agent only when the steps cannot be fixed in advance.</p>
+
+  <h3>Containers and serverless</h3>
+  <p>A <b>container</b> packages the app with everything it needs, and you run it (Docker, Kubernetes).
+     <b>Serverless</b> means the cloud runs your code on demand (for example AWS Lambda) and manages the servers.</p>
+  <table>
+    <tr><th></th><th>Containers</th><th>Serverless functions</th></tr>
+    <tr><td>You manage</td><td>Image, scaling, often the cluster</td><td>Code and configuration</td></tr>
+    <tr><td>Cost</td><td>While running</td><td>Per request and run time</td></tr>
+    <tr><td>Scaling</td><td>You set the rules</td><td>Automatic, within limits</td></tr>
+    <tr><td>Watch out for</td><td>Capacity, restarts, patching</td><td>Cold starts, time limits (Lambda: 15 minutes)</td></tr>
+    <tr><td>Good for</td><td>Steady traffic, full control</td><td>Bursty or event-driven work</td></tr>
+  </table>
+  <p>A serverless design for invoices could look like this (not built here):</p>
+  <div data-flow="File lands in storage|Queue|Function calls the model|Database|Failed items go to a dead-letter queue"></div>
+  <p>Serverless services can also run containers, so the two can be combined.</p>
+</section>
+
+<section id="roadmap">
+  <h2>Labs 3 to 9</h2>
+  <div class="note warn">Not built yet. This is the plan, so you know where you are going.</div>
+  <table>
+    <tr><th>Lab</th><th>You will learn</th><th>The idea in one line</th></tr>
+    <tr><td>3. Prompt versioning and regression tests</td><td>Evaluation sets, CI, model comparison</td><td>Prompts are code: version and test them.</td></tr>
+    <tr><td>4. Incident and postmortem</td><td>Kubernetes, incident command, blameless RCA</td><td>Break it, find it from alerts, write it up.</td></tr>
+    <tr><td>5. RAG and vector database</td><td>Chunks, embeddings, retrieval, freshness</td><td>Give the model your documents at question time.</td></tr>
+    <tr><td>6. Drift detection</td><td>PSI, KS test, Evidently</td><td>Notice when inputs stop looking like before.</td></tr>
+    <tr><td>7. Self-healing</td><td>Probes, autoscaling, toil</td><td>Let the system fix the boring failures.</td></tr>
+    <tr><td>8. SQL and APIs</td><td>CTEs, window functions, gRPC</td><td>Answer questions from logs yourself.</td></tr>
+    <tr><td>9. Communication</td><td>Incident updates, saying no</td><td>Explain it to a non-engineer.</td></tr>
+  </table>
+</section>
+
+<section id="quiz">
+  <h2>Test yourself</h2>
+  <p>Answer out loud first, then open.</p>
+  <details><summary>An SLO is 99.5%. What is the error budget?</summary><p>0.5% of requests in the window.</p></details>
+  <details><summary>The burn rate is 14.4. When is the 30-day budget gone?</summary><p>30 ÷ 14.4, about 2 days.</p></details>
+  <details><summary>Why do 4xx responses not spend the budget?</summary><p>They are client mistakes. A spike is still worth watching, for example after a bad release breaks authentication.</p></details>
+  <details><summary>A trace is green, fast and cheap. Is the result correct?</summary><p>Unknown. Traces show behavior. Correctness needs evaluation against labelled examples.</p></details>
+  <details><summary>A graph is empty. What do you check first?</summary><p>Whether the source is running and being scraped (Prometheus targets), then the time range, then the query.</p></details>
+  <details><summary>The app is down completely. Do the burn alerts fire?</summary><p>Not reliably: the app records its own metrics, so there is nothing to count. The Backend Down alert covers it.</p></details>
+  <details><summary>Explain "model drift" to an official in 3 sentences.</summary><p>The system was built and checked on a certain kind of documents. Over time the documents change, or the provider changes the model. Results can then get worse without any error message, so we measure regularly and correct it.</p></details>
+  <details><summary>Explain "prompt versioning" to an official in 3 sentences.</summary><p>The instructions we give the AI affect its answers. We keep every version of those instructions, with who changed what and when. If results get worse, we can see why and go back.</p></details>
+</section>
+
+</main>
+<dialog id="zoom"><img alt=""></dialog>
+<script src="app.js"></script>
+</body>
+</html>
