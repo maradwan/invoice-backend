@@ -13,6 +13,9 @@ services:
       COLLECTION_IMAGES: ${COLLECTION_IMAGES:-images}
       COLLECTION_USERS: ${COLLECTION_USERS:-users}
       OPENAI_API_KEY: ${OPENAI_API_KEY}
+      # Set both in .env to use another OpenAI-compatible provider
+      OPENAI_BASE_URL: ${OPENAI_BASE_URL:-https://api.openai.com/v1}
+      INVOICE_MODEL: ${INVOICE_MODEL:-gpt-4o}
 
     volumes:
       - .:/app  # Ensure your local files sync inside the container

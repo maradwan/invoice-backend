@@ -1,0 +1,17 @@
+# Optional: self-hosted open models. Add "-f docker-compose.ollama.yml" to your
+# compose command. No ports are published because Ollama has no login.
+services:
+  ollama:
+    image: ollama/ollama:latest
+    restart: unless-stopped
+    environment:
+      # The default context can be too small for an invoice image plus schema
+      OLLAMA_CONTEXT_LENGTH: "8192"
+    mem_limit: ${OLLAMA_MEM_LIMIT:-5g}
+    volumes:
+      - ollama_data:/root/.ollama
+    networks:
+      - invoice-network
+
+volumes:
+  ollama_data:
