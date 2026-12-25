@@ -1,0 +1,28 @@
+# The app only knows the alias "invoice-model". To upgrade or switch models,
+# change "model" here and restart the litellm service.
+model_list:
+  - model_name: invoice-model
+    litellm_params:
+      model: gemini/gemini-3.8-flash
+      api_key: os.environ/GEMINI_API_KEY
+
+  - model_name: invoice-model-fallback
+    litellm_params:
+      model: gemini/gemini-3.5-flash-lite
+      api_key: os.environ/GEMINI_API_KEY
+
+  # OpenAI example (also uncomment OPENAI_API_KEY in docker-compose.litellm.yml):
+  # - model_name: invoice-model-openai
+  #   litellm_params:
+  #     model: openai/gpt-4o-mini
+  #     api_key: os.environ/OPENAI_API_KEY
+
+router_settings:
+  # Used when the main alias keeps failing, for example with 503
+  fallbacks:
+    - invoice-model: ["invoice-model-fallback"]
+
+litellm_settings:
+  num_retries: 1
+  request_timeout: 60
+  drop_params: true

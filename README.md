@@ -117,6 +117,34 @@ The extracted data follows this structure:
 - Processing time may vary depending on image size and complexity
 - For best results, ensure invoice images are clear and well-lit
 
+## Model Gateway (LiteLLM, optional)
+
+[LiteLLM](https://github.com/BerriAI/litellm) sits between the backend and the model provider:
+
+```
+backend -> alias "invoice-model" -> Gemini 3.8 Flash
+                                    (on repeated failure) -> Gemini 3.5 Flash-Lite
+```
+
+1. Copy the LiteLLM variables from `.env.example` into `.env`. Generate secrets with `openssl rand -hex 24` and prefix the master key with `sk-`.
+2. Start it. Keep your other compose files and put `-f docker-compose.litellm.yml` last:
+
+   ```bash
+   docker compose -f docker-compose.yml -f docker-compose.litellm.yml up -d
+   ```
+
+3. Open `http://localhost:4000/ui` and sign in with `LITELLM_UI_USERNAME` and `LITELLM_UI_PASSWORD`.
+4. To upgrade or switch models, edit `litellm/config.yaml`, then run the same compose command with `restart litellm`.
+
+To stop using the gateway:
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.litellm.yml stop litellm litellm-postgres
+docker compose -f docker-compose.yml up -d backend
+```
+
+The app's own cost estimate does not know the alias, so read costs in the LiteLLM UI.
+
 ## Open Source Monitoring
 
 This project supports OpenTelemetry-based tracing without requiring Langfuse.

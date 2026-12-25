@@ -360,7 +360,8 @@ class InvoiceProcessor:
         base_model = ChatOpenAI(
             model=self.model_name,
             max_tokens=4096,
-            temperature=0
+            temperature=0,
+            timeout=120,
         )
 
         # Configure model with structured output using the formatted schema

@@ -1,0 +1,52 @@
+# Optional: LiteLLM gateway for model aliases, fallback and cost tracking.
+# Add "-f docker-compose.litellm.yml" last on your compose command.
+# Web UI: http://localhost:4000/ui (on a server, through Caddy)
+services:
+  backend:
+    environment:
+      OPENAI_BASE_URL: http://litellm:4000/v1
+      # The master key works to start with; a key created in the UI is safer
+      OPENAI_API_KEY: ${LITELLM_BACKEND_KEY:-${LITELLM_MASTER_KEY}}
+      INVOICE_MODEL: invoice-model
+
+  litellm:
+    image: ghcr.io/berriai/litellm:v1.115.1
+    restart: unless-stopped
+    command: ["--config", "/app/config.yaml", "--port", "4000"]
+    environment:
+      LITELLM_MASTER_KEY: ${LITELLM_MASTER_KEY:?set in .env, starting with sk-}
+      LITELLM_SALT_KEY: ${LITELLM_SALT_KEY:?set in .env and never change it}
+      UI_USERNAME: ${LITELLM_UI_USERNAME:-admin}
+      UI_PASSWORD: ${LITELLM_UI_PASSWORD:?set in .env}
+      DATABASE_URL: postgresql://litellm:${LITELLM_POSTGRES_PASSWORD:?set in .env}@litellm-postgres:5432/litellm
+      GEMINI_API_KEY: ${GEMINI_API_KEY:?set in .env}
+      # OPENAI_API_KEY: ${LITELLM_OPENAI_API_KEY}
+      NO_DOCS: "True"
+    volumes:
+      - ./litellm/config.yaml:/app/config.yaml:ro
+    ports:
+      - "127.0.0.1:4000:4000"
+    depends_on:
+      litellm-postgres:
+        condition: service_healthy
+    networks:
+      - invoice-network
+
+  litellm-postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: litellm
+      POSTGRES_PASSWORD: ${LITELLM_POSTGRES_PASSWORD:?set in .env}
+      POSTGRES_DB: litellm
+    volumes:
+      - litellm_postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U litellm"]
+      interval: 5s
+      retries: 10
+    networks:
+      - invoice-network
+
+volumes:
+  litellm_postgres_data:
