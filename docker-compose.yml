@@ -16,6 +16,10 @@ services:
       # Set both in .env to use another OpenAI-compatible provider
       OPENAI_BASE_URL: ${OPENAI_BASE_URL:-https://api.openai.com/v1}
       INVOICE_MODEL: ${INVOICE_MODEL:-gpt-4o}
+      CHAT_MODEL: ${CHAT_MODEL:-gpt-4o-mini}
+      EMBEDDING_MODEL: ${EMBEDDING_MODEL:-text-embedding-3-small}
+      RAG_SYNC_SECONDS: ${RAG_SYNC_SECONDS:-300}
+      RAG_MIN_SCORE: ${RAG_MIN_SCORE:-0.2}
 
     volumes:
       - .:/app  # Ensure your local files sync inside the container

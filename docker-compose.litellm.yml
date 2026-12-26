@@ -8,6 +8,8 @@ services:
       # The master key works to start with; a key created in the UI is safer
       OPENAI_API_KEY: ${LITELLM_BACKEND_KEY:-${LITELLM_MASTER_KEY}}
       INVOICE_MODEL: invoice-model
+      CHAT_MODEL: invoice-chat
+      EMBEDDING_MODEL: invoice-embedding
 
   litellm:
     image: ghcr.io/berriai/litellm:v1.115.1

@@ -145,6 +145,52 @@ docker compose -f docker-compose.yml up -d backend
 
 The app's own cost estimate does not know the alias, so read costs in the LiteLLM UI.
 
+## Invoice Chat with RAG (optional Qdrant)
+
+`POST /chat` answers questions about the logged-in user's own invoices. The frontend page is `/chat`.
+
+```text
+question -> model picks a tool -> our code runs it -> model writes the answer
+                                   |- total_spend, list_invoices, get_invoice  (MongoDB, exact)
+                                   |- search_invoice_text                      (RAG: Qdrant)
+```
+
+RAG steps, in `src/chat/`:
+
+1. Each extracted invoice becomes text chunks (`invoices.py`).
+2. An embedding model turns each chunk into a vector, stored in Qdrant (`rag.py`).
+3. The question is embedded too, and Qdrant returns the closest chunks of that user.
+4. The chat model writes the answer from those chunks (`agent.py`).
+
+Start it by adding the compose file to your usual command:
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.rag.yml up -d --build
+```
+
+The index is refreshed before every text search and every `RAG_SYNC_SECONDS` (default 300). Only new or changed chunks are embedded, and deleted invoices are removed.
+
+| Setting | Default |
+| --- | --- |
+| `CHAT_MODEL` | `gpt-4o-mini` |
+| `EMBEDDING_MODEL` | `text-embedding-3-small` |
+| `RAG_SYNC_SECONDS` | `300` |
+| `RAG_MIN_SCORE` | `0.2` (raise it if unrelated invoices are returned) |
+
+With LiteLLM, the `invoice-chat` and `invoice-embedding` aliases in `litellm/config.yaml` are used.
+
+Metrics to try in Prometheus:
+
+- Index age: `time() - rag_last_successful_sync_timestamp_seconds`
+- Retrieval p95: `histogram_quantile(0.95, sum by (le) (rate(rag_retrieval_duration_seconds_bucket[5m])))`
+- Empty retrieval rate: `sum(rate(rag_retrieval_total{result="empty"}[1h])) / sum(rate(rag_retrieval_total[1h]))`
+
+If Qdrant or the embedding API is down, text search reports that it is unavailable while totals and lists keep working. Without `docker-compose.rag.yml`, the chat works without text search.
+
+Safety: tools are read-only, the user id comes from the login token, and totals are calculated by code. Invoice text is untrusted input, and the model can still misread or misreport, so check important numbers. Questions and matching invoice text are sent to your model provider.
+
+Dashboard: `http://localhost:6333/dashboard`. Qdrant has no login here, so do not open the port publicly.
+
 ## Open Source Monitoring
 
 This project supports OpenTelemetry-based tracing without requiring Langfuse.

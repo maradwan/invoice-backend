@@ -11,6 +11,17 @@ model_list:
       model: openai/gpt-4o
       api_key: os.environ/OPENAI_API_KEY
 
+  - model_name: invoice-chat
+    litellm_params:
+      model: openai/gpt-4o-mini
+      api_key: os.environ/OPENAI_API_KEY
+
+  # Changing this model needs a new index: also rename the alias
+  - model_name: invoice-embedding
+    litellm_params:
+      model: openai/text-embedding-3-small
+      api_key: os.environ/OPENAI_API_KEY
+
   # Gemini example (needs GEMINI_API_KEY in .env):
   # - model_name: invoice-model-gemini
   #   litellm_params:
