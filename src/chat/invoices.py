@@ -37,6 +37,8 @@ def normalize(documents: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
                 "vendor_vat_number": vendor.get("vat_number"),
                 "total": _number(summary.get("total")),
                 "tax": _number(summary.get("tax")),
+                "subtotal": _number(summary.get("subtotal")),
+                "discount": _number(summary.get("discount")),
                 "currency": summary.get("currency"),
                 "payment_terms": summary.get("payment_terms"),
                 "notes": summary.get("notes"),

@@ -191,6 +191,20 @@ Safety: tools are read-only, the user id comes from the login token, and totals 
 
 Dashboard: `http://localhost:6333/dashboard`. Qdrant has no login here, so do not open the port publicly.
 
+## Invoice Audit Agent and Skills
+
+Ask the chat "Audit my invoices". It is the same agent, now working through several steps on its own.
+
+| Part | What it is | Where |
+| --- | --- | --- |
+| Agent loop | The model picks a tool, reads the result, and decides the next step (at most 8 rounds) | `src/chat/agent.py` |
+| Tools | Code that does one job exactly: `find_duplicates`, `check_totals`, `price_changes` | `src/chat/audit.py` |
+| Skill | Instructions for how to do a task, loaded only when needed | `src/chat/skills/invoice-audit.md` |
+
+The model always sees each skill's name and description, and calls `load_skill` to read the rest. To add a skill, add a `.md` file with `name` and `description` to `src/chat/skills/`.
+
+The agent is read-only. Its checks only cover these three problems, and a finding can come from a misread invoice, so compare with the image. In Langfuse, the `invoice-chat` trace lists the steps it chose.
+
 ## Open Source Monitoring
 
 This project supports OpenTelemetry-based tracing without requiring Langfuse.
